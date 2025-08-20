@@ -32,3 +32,26 @@ inline int32_t sext(uint32_t v, int bits) {
 }
 
 }  // namespace tb
+
+#include <cxxrtl/cxxrtl.h>
+
+namespace tb {
+
+// Write `bits` bits of x at lane position `lane` of a packed CXXRTL value.
+template <size_t W>
+void set_lane(cxxrtl::value<W>& v, int lane, int bits, uint32_t x) {
+  for (int b = 0; b < bits; ++b) {
+    const size_t pos = size_t(lane) * bits + b;
+    const uint32_t mask = 1u << (pos % 32);
+    if ((x >> b) & 1u) v.data[pos / 32] |= mask;
+    else v.data[pos / 32] &= ~mask;
+  }
+}
+
+// Read a 32-bit lane (lanes are 32-bit aligned, so it is exactly one CXXRTL chunk).
+template <size_t W>
+int32_t get_lane32(const cxxrtl::value<W>& v, int lane) {
+  return int32_t(v.data[lane]);
+}
+
+}  // namespace tb

@@ -10,6 +10,7 @@ BUILD      := build
 RTL        := $(wildcard rtl/*.v)
 
 .PHONY: all test lint pytest clean
+.SECONDARY:  # keep generated C++ models between runs
 all: test
 
 $(BUILD):
@@ -17,8 +18,10 @@ $(BUILD):
 
 # Static checks: elaborate the design, reject undriven/multiply-driven nets and latches.
 lint: | $(BUILD)
-	$(YOSYS) -q -p "read_verilog -defer $(RTL); hierarchy -check -top pe; proc; check -assert" \
-	  > $(BUILD)/lint.log && echo "lint: pe OK"
+	@for top in pe array_core; do \
+	  $(YOSYS) -q -p "read_verilog -defer $(RTL); hierarchy -check -top $$top; proc; check -assert" \
+	    > $(BUILD)/lint_$$top.log 2>&1 && echo "lint: $$top OK" || { cat $(BUILD)/lint_$$top.log; exit 1; }; \
+	done
 
 $(BUILD)/pe.cc: rtl/pe.v | $(BUILD)
 	$(YOSYS) -q -p "read_verilog rtl/pe.v; hierarchy -top pe; proc; write_cxxrtl $@"
@@ -26,11 +29,21 @@ $(BUILD)/pe.cc: rtl/pe.v | $(BUILD)
 $(BUILD)/tb_pe: sim/tb_pe.cpp sim/tb_common.h $(BUILD)/pe.cc
 	$(CXX) $(TBFLAGS) sim/tb_pe.cpp -o $@
 
+# array_core for a given N: build/array_core_n<N>.cc and build/tb_array_n<N>
+$(BUILD)/array_core_n%.cc: $(RTL) | $(BUILD)
+	$(YOSYS) -q -p "read_verilog $(RTL); hierarchy -top array_core -chparam N $*; proc; flatten; write_cxxrtl $@" 2>/dev/null
+
+$(BUILD)/tb_array_n%: sim/tb_array.cpp sim/tb_common.h $(BUILD)/array_core_n%.cc
+	$(CXX) $(TBFLAGS) -DN_PE=$* -DARRAY_CC='"build/array_core_n$*.cc"' sim/tb_array.cpp -o $@
+
 pytest:
 	$(PYTHON) -m unittest discover -s tests -p 'test_*.py' -t .
 
-test: lint $(BUILD)/tb_pe pytest
+# Odd and even array sizes, including the degenerate 1x1 array.
+ARRAY_SIZES := 1 3 4 8
+test: lint $(BUILD)/tb_pe $(addprefix $(BUILD)/tb_array_n,$(ARRAY_SIZES)) pytest
 	./$(BUILD)/tb_pe
+	@for n in $(ARRAY_SIZES); do ./$(BUILD)/tb_array_n$$n || exit 1; done
 
 clean:
 	rm -rf $(BUILD)
