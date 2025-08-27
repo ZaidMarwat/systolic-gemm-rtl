@@ -10,7 +10,7 @@
 using namespace tb;
 constexpr int N = N_PE;
 #ifndef DRAIN_SLACK
-#define DRAIN_SLACK 0  // set to -1 to check that one cycle less than 2N-1 is NOT enough
+#define DRAIN_SLACK 0  // set to -1 to check that one cycle less than 2N-2 is NOT enough
 #endif
 
 namespace {
@@ -21,6 +21,11 @@ void tick() {
   dut.p_clk.set<bool>(false);
   dut.step();
   dut.p_clk.set<bool>(true);
+  dut.step();
+  // CXXRTL's step() can return before re-evaluating outputs that are combinational
+  // functions of registers (here the flattened `acc` bus), so without this extra eval the
+  // testbench reads values one cycle stale. Milestone 02 did exactly that and reported a
+  // 2N-1 drain latency; the true figure is 2N-2.
   dut.step();
   ++cycles;
 }
@@ -48,7 +53,7 @@ void run_and_check(const char* name, int K, const std::vector<int8_t>& A, const 
     tick();
   }
   idle();
-  for (int c = 0; c < 2 * N - 1 + DRAIN_SLACK; ++c) tick();  // drain: (N-1) skew + (N-1) hops + 1
+  for (int c = 0; c < 2 * N - 2 + DRAIN_SLACK; ++c) tick();  // drain: (N-1) skew + (N-1) hops
   for (int i = 0; i < N; ++i)
     for (int j = 0; j < N; ++j) {
       int64_t want = 0;

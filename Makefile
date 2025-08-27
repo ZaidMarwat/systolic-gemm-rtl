@@ -8,8 +8,10 @@ CXXRTL_INC := $(shell scripts/cxxrtl_include.sh)
 TBFLAGS    := -std=c++14 -O1 -I$(CXXRTL_INC) -I. -Isim -w
 BUILD      := build
 RTL        := $(wildcard rtl/*.v)
+# Odd and even array sizes, including the degenerate 1x1 array.
+ARRAY_SIZES := 1 3 4 8
 
-.PHONY: all test lint pytest clean
+.PHONY: all test lint pytest random mutate clean
 .SECONDARY:  # keep generated C++ models between runs
 all: test
 
@@ -42,16 +44,29 @@ $(BUILD)/systolic_gemm_n%.cc: $(RTL) | $(BUILD)
 $(BUILD)/tb_top_n%: sim/tb_top.cpp sim/gemm_driver.h sim/tb_common.h $(BUILD)/systolic_gemm_n%.cc
 	$(CXX) $(TBFLAGS) -DN_PE=$* -DTOP_CC='"build/systolic_gemm_n$*.cc"' sim/tb_top.cpp -o $@
 
+$(BUILD)/tb_random_n%: sim/tb_random.cpp sim/gemm_driver.h sim/tb_common.h $(BUILD)/systolic_gemm_n%.cc
+	$(CXX) $(TBFLAGS) -DN_PE=$* -DTOP_CC='"build/systolic_gemm_n$*.cc"' sim/tb_random.cpp -o $@
+
+# Constrained random, several seeds per size. SEEDS/JOBS can be overridden.
+SEEDS ?= 1 2 3
+JOBS  ?= 300
+random: $(addprefix $(BUILD)/tb_random_n,$(ARRAY_SIZES))
+	@for n in $(ARRAY_SIZES); do for s in $(SEEDS); do \
+	  ./$(BUILD)/tb_random_n$$n $$s $(JOBS) | tail -1 | sed "s/^/N=$$n seed=$$s: /" ; \
+	  ./$(BUILD)/tb_random_n$$n $$s $(JOBS) > /dev/null || exit 1; done; done
+
+mutate:
+	$(PYTHON) scripts/mutation_test.py 4 1 150
+
 pytest:
 	$(PYTHON) -m unittest discover -s tests -p 'test_*.py' -t .
 
-# Odd and even array sizes, including the degenerate 1x1 array.
-ARRAY_SIZES := 1 3 4 8
 test: lint $(BUILD)/tb_pe $(addprefix $(BUILD)/tb_array_n,$(ARRAY_SIZES)) \
       $(addprefix $(BUILD)/tb_top_n,$(ARRAY_SIZES)) pytest
 	./$(BUILD)/tb_pe
 	@for n in $(ARRAY_SIZES); do ./$(BUILD)/tb_array_n$$n || exit 1; done
 	@for n in $(ARRAY_SIZES); do ./$(BUILD)/tb_top_n$$n || exit 1; done
+	@$(MAKE) --no-print-directory random SEEDS=1 JOBS=200
 
 clean:
 	rm -rf $(BUILD)

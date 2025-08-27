@@ -28,6 +28,7 @@ JobResult run_job(Dut& dut, int N, int K, const std::vector<int8_t>& A, const st
     dut.step();
     dut.p_clk.template set<bool>(true);
     dut.step();
+    dut.step();  // re-evaluate outputs derived from registers (see tb_array.cpp tick())
     ++res.cycles;
   };
   auto proto = [&](bool cond, const char* what) {
@@ -68,7 +69,9 @@ JobResult run_job(Dut& dut, int N, int K, const std::vector<int8_t>& A, const st
     } else if (dut.p_out__valid.template get<bool>() && stall_left > 0) {
       --stall_left;
     }
-    if (dut.p_in__ready.template get<bool>()) proto(rows_seen == 0, "no input accepted while draining");
+    // in_ready may only be high while beats are still owed. A design that raises it later
+    // would silently drop extra beats from a misbehaving upstream (found by mutation testing).
+    if (dut.p_in__ready.template get<bool>()) proto(k < K, "in_ready only while beats are owed");
     if (in_fire) {
       ++k;
       gap_left = (k < K && in_gap) ? in_gap(k) : 0;

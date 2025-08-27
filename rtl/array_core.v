@@ -1,8 +1,9 @@
 // Skew buffers in front of the systolic array. Feed it unskewed vectors:
 // on beat k, a_vec lane i = A[i][k] and b_vec lane j = B[k][j], with a_v/b_v set.
-// After the last beat, C is complete in `acc` 2N-1 cycles later (see the README timing
-// note): the last pair reaches PE(N-1, N-1) after (N-1) skew + (N-1) hops, plus 1 cycle
-// to accumulate.
+// Timing: PE(i, j) accumulates its operands for beat k on the (i + j)-th rising edge after
+// the edge that accepted beat k (i cycles of skew + j hops; the product is added on the
+// same edge it arrives). So row r of C is final r + N - 1 edges after the last beat, and
+// the whole tile 2N - 2 edges after it.
 `default_nettype none
 module array_core #(
     parameter N = 4,
