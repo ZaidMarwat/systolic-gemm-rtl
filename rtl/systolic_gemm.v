@@ -8,15 +8,21 @@
 //      A row transfers on a cycle where out_valid && out_ready.
 //   4. `done` pulses for one cycle after the last row transfers.
 //
-// FSM: IDLE -> CLEAR (zero accumulators) -> LOAD (k_len beats) -> FLUSH (2N-1 cycles for the
-// last beat to reach PE(N-1,N-1) and accumulate) -> DRAIN (N rows) -> IDLE.
+// FSM: IDLE -> CLEAR (zero accumulators) -> LOAD (k_len beats) -> FLUSH (N-1 cycles) ->
+// DRAIN (N rows) -> IDLE.
+//
+// Why FLUSH is only N-1 cycles: row r of C is final r+N-1 edges after the last beat (see
+// array_core.v), and DRAIN presents row r r cycles after it starts, so the wait only has
+// to cover row 0's N-1 edges; later rows finish while earlier rows are being read. (Earlier
+// versions waited 2N-1, the time for the whole tile; mutation testing showed that was
+// conservative.) For N = 1 the flush is empty and LOAD goes straight to DRAIN.
 `default_nettype none
 module systolic_gemm #(
     parameter N = 4,
     parameter AW = 8,
     parameter ACCW = 32,
     parameter KW = 16           // width of k_len: up to 2^16 - 1 beats
-    // N <= 128: row and flush counters are 8 bits and FLUSH_CYCLES = 2N-1 must fit.
+    // N <= 255: row and flush counters are 8 bits.
 ) (
     input  wire              clk,
     input  wire              rst,
@@ -37,7 +43,8 @@ module systolic_gemm #(
     output wire [7:0]        out_row_idx
 );
     localparam S_IDLE = 3'd0, S_CLEAR = 3'd1, S_LOAD = 3'd2, S_FLUSH = 3'd3, S_DRAIN = 3'd4;
-    localparam FLUSH_CYCLES = 2*N - 1;
+    localparam FLUSH_CYCLES = N - 1;
+    localparam S_AFTER_LOAD = (FLUSH_CYCLES == 0) ? S_DRAIN : S_FLUSH;
 
     reg [2:0]    state;
     reg [KW-1:0] k_left;     // beats still to accept in LOAD
@@ -75,19 +82,17 @@ module systolic_gemm #(
                 end
                 S_CLEAR: begin
                     flush_left <= FLUSH_CYCLES;
+                    row <= 0;
                     // k_len = 0 is legal: nothing to load, C is all zeros.
-                    state <= (k_left == 0) ? S_FLUSH : S_LOAD;
+                    state <= (k_left == 0) ? S_AFTER_LOAD : S_LOAD;
                 end
                 S_LOAD: if (beat) begin
                     k_left <= k_left - 1'b1;
-                    if (k_left == 1) state <= S_FLUSH;
+                    if (k_left == 1) state <= S_AFTER_LOAD;
                 end
                 S_FLUSH: begin
                     flush_left <= flush_left - 1'b1;
-                    if (flush_left == 1) begin
-                        row <= 0;
-                        state <= S_DRAIN;
-                    end
+                    if (flush_left == 1) state <= S_DRAIN;
                 end
                 S_DRAIN: if (take) begin
                     if (row == N - 1) begin

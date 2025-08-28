@@ -11,7 +11,7 @@ RTL        := $(wildcard rtl/*.v)
 # Odd and even array sizes, including the degenerate 1x1 array.
 ARRAY_SIZES := 1 3 4 8
 
-.PHONY: all test lint pytest random mutate clean
+.PHONY: all test lint pytest random mutate cycles clean
 .SECONDARY:  # keep generated C++ models between runs
 all: test
 
@@ -55,6 +55,13 @@ random: $(addprefix $(BUILD)/tb_random_n,$(ARRAY_SIZES))
 	  ./$(BUILD)/tb_random_n$$n $$s $(JOBS) | tail -1 | sed "s/^/N=$$n seed=$$s: /" ; \
 	  ./$(BUILD)/tb_random_n$$n $$s $(JOBS) > /dev/null || exit 1; done; done
 
+$(BUILD)/tb_tiled_n%: sim/tb_tiled.cpp sim/gemm_driver.h sim/tb_common.h $(BUILD)/systolic_gemm_n%.cc
+	$(CXX) $(TBFLAGS) -DN_PE=$* -DTOP_CC='"build/systolic_gemm_n$*.cc"' sim/tb_tiled.cpp -o $@
+
+# Tiled GEMMs of many shapes; cycle counts must equal model/cycles.py exactly.
+cycles: $(addprefix $(BUILD)/tb_tiled_n,$(ARRAY_SIZES))
+	$(PYTHON) scripts/check_cycle_model.py
+
 mutate:
 	$(PYTHON) scripts/mutation_test.py 4 1 150
 
@@ -67,6 +74,7 @@ test: lint $(BUILD)/tb_pe $(addprefix $(BUILD)/tb_array_n,$(ARRAY_SIZES)) \
 	@for n in $(ARRAY_SIZES); do ./$(BUILD)/tb_array_n$$n || exit 1; done
 	@for n in $(ARRAY_SIZES); do ./$(BUILD)/tb_top_n$$n || exit 1; done
 	@$(MAKE) --no-print-directory random SEEDS=1 JOBS=200
+	@$(MAKE) --no-print-directory cycles | tail -1
 
 clean:
 	rm -rf $(BUILD)

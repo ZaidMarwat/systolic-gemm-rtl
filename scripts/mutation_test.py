@@ -31,17 +31,16 @@ MUTATIONS = [
                 acc <= 0;"""),
     ("skew: lane 1 not delayed", "rtl/skew.v",
      "else begin d <= din[i*W +: W]; v <= vin[i]; end", "else begin d <= d; v <= v; end"),
-    # FLUSH = 2N-2 and then N-1 both survived earlier runs. Neither is a bug: row r is final
-    # r+N-1 edges after the last beat and is presented r cycles into DRAIN, so any
-    # FLUSH >= N-1 is correct (the current 2N-1 is conservative). The real boundary is N-2.
+    # Row r is final r+N-1 edges after the last beat and is presented r cycles into DRAIN, so
+    # FLUSH = N-1 is the minimum; one less must be caught.
     ("ctrl: flush shorter than N-1", "rtl/systolic_gemm.v",
-     "localparam FLUSH_CYCLES = 2*N - 1;", "localparam FLUSH_CYCLES = N - 2;"),
+     "localparam FLUSH_CYCLES = N - 1;", "localparam FLUSH_CYCLES = N - 2;"),
     ("ctrl: rows drained in reverse", "rtl/systolic_gemm.v",
      "assign out_row = acc[row*N*ACCW +: N*ACCW];", "assign out_row = acc[(N-1-row)*N*ACCW +: N*ACCW];"),
     ("ctrl: accepts input during flush", "rtl/systolic_gemm.v",
      "assign in_ready  = (state == S_LOAD);", "assign in_ready  = (state == S_LOAD) || (state == S_FLUSH);"),
     ("ctrl: k_len=0 goes to LOAD", "rtl/systolic_gemm.v",
-     "state <= (k_left == 0) ? S_FLUSH : S_LOAD;", "state <= S_LOAD;"),
+     "state <= (k_left == 0) ? S_AFTER_LOAD : S_LOAD;", "state <= S_LOAD;"),
     ("ctrl: never clears accumulators", "rtl/systolic_gemm.v",
      ".clear(state == S_CLEAR)", ".clear(1'b0)"),
 ]
