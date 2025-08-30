@@ -22,5 +22,9 @@ make cycles    # tiled GEMMs; cycle counts must equal model/cycles.py exactly
 make synth     # Yosys generic-gate synthesis, area and logic depth vs N -> results/synth.md
 ```
 
+A second simulator: `tests/cocotb` runs cocotb tests under Icarus Verilog
+(`make -C tests/cocotb N=4`). **UNRUN so far**: Icarus is not installed on the
+development machine; CI runs it for N = 1, 3, 4, 8.
+
 Cycle model (checked exactly in simulation): one N x N tile with K beats takes K + 2N + 1
 cycles, and a full GEMM issues ceil(M/N) * ceil(Ncols/N) such jobs.

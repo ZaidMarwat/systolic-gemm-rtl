@@ -1,0 +1,3 @@
+numpy>=1.24
+yowasp-yosys>=0.40      # Yosys as a pip package (or install yosys natively)
+cocotb>=2.0,<3          # only for the Icarus Verilog flow in tests/cocotb

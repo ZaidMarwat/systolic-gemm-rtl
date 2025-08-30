@@ -1,0 +1,38 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  cxxrtl:
+    # Lint, directed + random + tiled testbenches (CXXRTL), Python tests, mutation testing,
+    # and the synthesis report. Yosys comes from pip (yowasp-yosys), so no system packages.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy yowasp-yosys
+      - run: make test
+      - run: make random
+      - run: make mutate
+      - run: make synth
+
+  cocotb-icarus:
+    # The same design under a second, event-driven simulator.
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        n: [1, 3, 4, 8]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y iverilog
+      - run: pip install "cocotb>=2.0,<3" numpy
+      - run: make -C tests/cocotb N=${{ matrix.n }}
+      - name: Fail if any cocotb test failed
+        run: "! grep -q '<failure' tests/cocotb/results.xml"
