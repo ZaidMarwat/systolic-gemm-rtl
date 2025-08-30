@@ -11,7 +11,7 @@ RTL        := $(wildcard rtl/*.v)
 # Odd and even array sizes, including the degenerate 1x1 array.
 ARRAY_SIZES := 1 3 4 8
 
-.PHONY: all test lint pytest random mutate cycles clean
+.PHONY: all test lint pytest random mutate cycles synth clean
 .SECONDARY:  # keep generated C++ models between runs
 all: test
 
@@ -61,6 +61,10 @@ $(BUILD)/tb_tiled_n%: sim/tb_tiled.cpp sim/gemm_driver.h sim/tb_common.h $(BUILD
 # Tiled GEMMs of many shapes; cycle counts must equal model/cycles.py exactly.
 cycles: $(addprefix $(BUILD)/tb_tiled_n,$(ARRAY_SIZES))
 	$(PYTHON) scripts/check_cycle_model.py
+
+# Generic-gate synthesis: area (cell count) and logic depth vs N -> results/synth.md
+synth:
+	$(PYTHON) scripts/synth_report.py 1 2 4 8 | tee results/synth.md
 
 mutate:
 	$(PYTHON) scripts/mutation_test.py 4 1 150

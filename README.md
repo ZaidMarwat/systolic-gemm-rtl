@@ -19,6 +19,7 @@ make test      # lint + directed + one random seed per size
 make random    # 3 seeds x 300 jobs x N in {1,3,4,8}
 make mutate    # inject 9 bugs, expect every one to be caught
 make cycles    # tiled GEMMs; cycle counts must equal model/cycles.py exactly
+make synth     # Yosys generic-gate synthesis, area and logic depth vs N -> results/synth.md
 ```
 
 Cycle model (checked exactly in simulation): one N x N tile with K beats takes K + 2N + 1
